@@ -1,12 +1,13 @@
 /**
  * Dashboard — today-focused overview.
- * Sections are prioritized: Today → Overdue → Upcoming.
+ * Sections: Today (learning checkboxes + due revisions) → Overdue.
+ * Future revisions are NOT previewed here — they surface on their due date.
  * Stats: totals, daily completion %, learning streak.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  BookOpen, CalendarClock, AlarmClock, CheckCircle2, CalendarRange,
+  BookOpen, CalendarClock, AlarmClock, CheckCircle2,
   Percent, Flame, Plus, Inbox,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
@@ -16,18 +17,22 @@ import StatCard from '../components/StatCard';
 import RevisionCard from '../components/RevisionCard';
 import AddTaskModal from '../components/AddTaskModal';
 import RevisionDetailModal from '../components/RevisionDetailModal';
-import { Button, EmptyState, Spinner, ErrorBanner } from '../components/ui';
+import { Button, EmptyState, Spinner, ErrorBanner, TodoCheckbox } from '../components/ui';
 import { fireDailyReminders } from '../utils/notifications';
 import { localDateStr, addDays, formatShort } from '../utils/dateUtils';
 
 /** Consecutive days with ≥1 completion, ending today (or yesterday if
  *  today has none yet — a morning visit shouldn't show streak 0). */
-export function computeStreak(revisions, todayStr = localDateStr()) {
+export function computeStreak(revisions, tasks = [], todayStr = localDateStr()) {
   const days = new Set(
     revisions
       .filter((r) => r.status === 'completed' && r.completed_at)
       .map((r) => localDateStr(new Date(r.completed_at)))
   );
+  // A checked "learned today" box also counts as activity.
+  for (const t of tasks) {
+    if (t.studied_at) days.add(t.studied_at);
+  }
   let cursor = days.has(todayStr) ? todayStr : addDays(todayStr, -1);
   let streak = 0;
   while (days.has(cursor)) {
@@ -59,17 +64,64 @@ function Section({ title, count, accent, viewAllTo, children }) {
   );
 }
 
+/** A learning task that needs its "learned today" box checked. */
+function LearnTodayRow({ task, onToggle, busy }) {
+  const checked = !!task.studied_at;
+  return (
+    <div
+      className={`rounded-xl border p-4 shadow-sm transition-all ${
+        checked
+          ? 'border-emerald-200 bg-emerald-50/60 dark:border-emerald-500/20 dark:bg-emerald-500/5'
+          : 'border-indigo-200 bg-indigo-50/40 dark:border-indigo-500/20 dark:bg-indigo-500/5'
+      }`}
+    >
+      <TodoCheckbox
+        checked={checked}
+        onChange={onToggle}
+        label={task.title}
+        sublabel={
+          <>
+            <span className="rounded-full bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 px-1.5 py-0.5 font-medium mr-1.5">
+              Learn today
+            </span>
+            <span className="mr-1.5">{task.category}</span>·
+            <span className="ml-1.5">{task.difficulty}</span>
+          </>
+        }
+      />
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const { user } = useAuth();
   const tasksHook = useTasks();
   const revHook = useRevisions();
   const [showAdd, setShowAdd] = useState(false);
   const [selected, setSelected] = useState(null);
+  const [studyBusy, setStudyBusy] = useState(null); // task id being toggled
 
   const todayStr = localDateStr();
-  const yesterdayStr = addDays(todayStr, -1);
 
-  // Daily completion % = completed today / due today-or-overdue-or-completed-today.
+  // Tasks whose learning date is today or earlier AND whose "studied" box
+  // isn't checked for today → shown as todo rows in Today's box.
+  // (A task learned_on a past date that was never studied also shows up —
+  //  the learning session itself is a todo until checked.)
+  const learnToday = useMemo(
+    () =>
+      tasksHook.tasks.filter(
+        (t) => t.learned_at <= todayStr && (t.studied_at == null || t.studied_at !== todayStr)
+      ),
+    [tasksHook.tasks, todayStr]
+  );
+
+  const learnedTodayDone = useMemo(
+    () => tasksHook.tasks.filter((t) => t.studied_at === todayStr),
+    [tasksHook.tasks, todayStr]
+  );
+
+  // Daily completion % = (revisions completed today + learned-today boxes checked)
+  // / (revisions due today/overdue + unchecked learn-today + checked today).
   const dailyPercent = useMemo(() => {
     const completedToday = revHook.revisions.filter(
       (r) => r.status === 'completed' && r.completed_at && localDateStr(new Date(r.completed_at)) === todayStr
@@ -77,25 +129,40 @@ export default function Dashboard() {
     const wasDueToday = revHook.revisions.filter(
       (r) => r.due_date === todayStr || (r.status === 'completed' && r.completed_at && localDateStr(new Date(r.completed_at)) === todayStr)
     ).length;
-    return wasDueToday === 0 ? null : Math.round((completedToday / wasDueToday) * 100);
-  }, [revHook.revisions, todayStr]);
+    const learnTotal = learnToday.length + learnedTodayDone.length;
+    const learnDone = learnedTodayDone.length;
+    const denom = wasDueToday + learnTotal;
+    if (denom === 0) return null;
+    return Math.round(((completedToday + learnDone) / denom) * 100);
+  }, [revHook.revisions, learnToday, learnedTodayDone, todayStr]);
 
-  const streak = useMemo(() => computeStreak(revHook.revisions, todayStr), [revHook.revisions, todayStr]);
+  const streak = useMemo(
+    () => computeStreak(revHook.revisions, tasksHook.tasks, todayStr),
+    [revHook.revisions, tasksHook.tasks, todayStr]
+  );
 
   // Once-per-day browser reminder (respects permission state internally).
   useEffect(() => {
-    if (!revHook.loading) {
-      fireDailyReminders({ dueToday: revHook.today.length, overdue: revHook.overdue.length });
+    if (!revHook.loading && !tasksHook.loading) {
+      fireDailyReminders({ dueToday: revHook.today.length + learnToday.length, overdue: revHook.overdue.length });
     }
-  }, [revHook.loading, revHook.today.length, revHook.overdue.length]);
+  }, [revHook.loading, tasksHook.loading, revHook.today.length, revHook.overdue.length, learnToday.length]);
 
   const loading = tasksHook.loading || revHook.loading;
   const error = tasksHook.error || revHook.error;
 
-  const upcomingSoon = useMemo(
-    () => revHook.upcoming.filter((r) => r.due_date <= addDays(todayStr, 7)),
-    [revHook.upcoming, todayStr]
-  );
+  const handleToggleStudied = async (task) => {
+    setStudyBusy(task.id);
+    try {
+      const isStudiedToday = task.studied_at === todayStr;
+      await tasksHook.setStudied(task.id, isStudiedToday ? null : todayStr);
+    } catch (err) {
+      // Error surfaces via tasksHook.error; row state rolls back on refetch.
+      console.error('Failed to update studied status:', err);
+    } finally {
+      setStudyBusy(null);
+    }
+  };
 
   if (loading) {
     return (
@@ -104,6 +171,8 @@ export default function Dashboard() {
       </div>
     );
   }
+
+  const todayItemsCount = learnToday.length + learnedTodayDone.length + revHook.today.length;
 
   return (
     <div>
@@ -126,7 +195,7 @@ export default function Dashboard() {
         <StatCard icon={CalendarClock} label="Due today" value={revHook.today.length} accent="sky" />
         <StatCard icon={AlarmClock} label="Overdue" value={revHook.overdue.length} accent="red" />
         <StatCard icon={CheckCircle2} label="Completed" value={revHook.completed.length} accent="emerald" />
-        <StatCard icon={CalendarRange} label="Upcoming" value={revHook.upcoming.length} accent="violet" />
+        <StatCard icon={BookOpen} label="Learned today" value={learnedTodayDone.length} accent="violet" />
         <StatCard
           icon={Percent}
           label="Today's progress"
@@ -136,15 +205,24 @@ export default function Dashboard() {
         <StatCard icon={Flame} label="Streak" value={`${streak}d`} accent="red" sub={streak === 1 ? '1 day' : `${streak} days`} />
       </div>
 
-      <Section title="Today's revisions" count={revHook.today.length} accent="bg-sky-500" viewAllTo="/revisions">
-        {revHook.today.length === 0 ? (
+      {/* TODAY: unchecked learn-today rows + revisions due today + checked learn rows */}
+      <Section title="Today" count={todayItemsCount} accent="bg-sky-500" viewAllTo="/revisions">
+        {todayItemsCount === 0 ? (
           <EmptyState
             icon={Inbox}
             title="Nothing due today"
-            message="Enjoy the day — or get ahead with an upcoming revision."
+            message="Enjoy the day — new tasks will appear here on their revision dates."
           />
         ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="space-y-3">
+            {learnToday.map((t) => (
+              <LearnTodayRow
+                key={t.id}
+                task={t}
+                busy={studyBusy === t.id}
+                onToggle={() => handleToggleStudied(t)}
+              />
+            ))}
             {revHook.today.map((r) => (
               <RevisionCard
                 key={r.id}
@@ -154,13 +232,21 @@ export default function Dashboard() {
                 onViewTask={setSelected}
               />
             ))}
+            {learnedTodayDone.map((t) => (
+              <LearnTodayRow
+                key={t.id}
+                task={t}
+                busy={studyBusy === t.id}
+                onToggle={() => handleToggleStudied(t)}
+              />
+            ))}
           </div>
         )}
       </Section>
 
       {revHook.overdue.length > 0 && (
         <Section title="Overdue" count={revHook.overdue.length} accent="bg-red-500" viewAllTo="/revisions">
-          <div className="grid gap-3 lg:grid-cols-2">
+          <div className="space-y-3">
             {revHook.overdue.map((r) => (
               <RevisionCard
                 key={r.id}
@@ -174,26 +260,8 @@ export default function Dashboard() {
         </Section>
       )}
 
-      <Section title="Next 7 days" count={upcomingSoon.length} accent="bg-violet-500" viewAllTo="/revisions">
-        {upcomingSoon.length === 0 ? (
-          <EmptyState
-            icon={CalendarRange}
-            title="Nothing scheduled this week"
-            message="Add a learning task and revisions will appear here."
-            action={<Button onClick={() => setShowAdd(true)}><Plus size={16} /> Add task</Button>}
-          />
-        ) : (
-          <div className="grid gap-3 lg:grid-cols-2">
-            {upcomingSoon.map((r) => (
-              <RevisionCard
-                key={r.id}
-                revision={r}
-                onViewTask={setSelected}
-              />
-            ))}
-          </div>
-        )}
-      </Section>
+      {/* No "Next 7 days" preview: future revisions surface on their date.
+          Planning view lives in Calendar + Revisions → Upcoming. */}
 
       <AddTaskModal open={showAdd} onClose={() => setShowAdd(false)} onSave={tasksHook.createTask} />
       <RevisionDetailModal revision={selected} onClose={() => setSelected(null)} />

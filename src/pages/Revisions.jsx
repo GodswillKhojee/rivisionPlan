@@ -98,16 +98,23 @@ export default function Revisions() {
           )}
         </div>
       ) : (
-        <div className="mt-6 grid gap-3 lg:grid-cols-2">
-          {list.map((r) => (
-            <RevisionCard
-              key={r.id}
-              revision={r}
-              onComplete={revHook.completeRevision}
-              onUncomplete={revHook.uncompleteRevision}
-              onViewTask={setSelected}
-            />
-          ))}
+        <div>
+          <div className="mt-6 grid gap-3 lg:grid-cols-2">
+            {list.map((r) => (
+              <RevisionCard
+                key={r.id}
+                revision={r}
+                onComplete={revHook.completeRevision}
+                onUncomplete={revHook.uncompleteRevision}
+                onViewTask={setSelected}
+              />
+            ))}
+          </div>
+          {tab === 'upcoming' && (
+            <p className="mt-4 text-xs text-slate-400 dark:text-slate-500">
+              Scheduled revisions become checkable on their due date.
+            </p>
+          )}
         </div>
       )}
 

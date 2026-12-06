@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './hooks/useAuth';
-import Sidebar from './components/Sidebar';
+import Sidebar, { isSidebarCollapsed } from './components/Sidebar';
 import Navbar from './components/Navbar';
 import { Spinner } from './components/ui';
 import Login from './pages/Login';
@@ -18,6 +18,8 @@ function ProtectedRoute() {
   const { user, loading } = useAuth();
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Persisted collapse state; sidebar toggle flips it.
+  const [collapsed, setCollapsed] = useState(isSidebarCollapsed);
 
   if (loading) {
     return (
@@ -28,10 +30,24 @@ function ProtectedRoute() {
   }
   if (!user) return <Navigate to="/login" replace />;
 
+  const toggleCollapse = () => {
+    setCollapsed((prev) => {
+      try {
+        localStorage.setItem('revision-manager-sidebar-collapsed', prev ? '0' : '1');
+      } catch { /* private mode */ }
+      return !prev;
+    });
+  };
+
   return (
     <div className="min-h-screen">
-      <Sidebar open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="lg:pl-64 flex flex-col min-h-screen">
+      <Sidebar
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        collapsed={collapsed}
+        onToggleCollapse={toggleCollapse}
+      />
+      <div className={`flex flex-col min-h-screen transition-[padding] duration-200 ${collapsed ? 'lg:pl-20' : 'lg:pl-64'}`}>
         <Navbar onMenu={() => setSidebarOpen(true)} />
         <main className="flex-1 px-4 sm:px-6 py-6 w-full max-w-6xl mx-auto">
           <Outlet />

@@ -23,14 +23,6 @@ export default function Analytics() {
 
   const todayStr = localDateStr();
 
-  if (revHook.loading || tasksHook.loading) {
-    return (
-      <div className="flex h-64 items-center justify-center">
-        <Spinner className="h-8 w-8" />
-      </div>
-    );
-  }
-
   // Headline stats
   const totalTasks = tasksHook.tasks.length;
   const totalCompleted = revHook.completed.length;
@@ -39,6 +31,9 @@ export default function Analytics() {
   const totalRevisions = revHook.revisions.length;
   const completionPercent = totalRevisions === 0 ? 0 : Math.round((totalCompleted / totalRevisions) * 100);
 
+  // NOTE: all useMemo hooks MUST run before any early return — conditional
+  // hook execution is a Rules-of-Hooks violation that crashes React
+  // (rendered fewer hooks than during the previous render → blank page).
   // Weekly activity: completions per day, last 14 days.
   const weeklyData = useMemo(() => {
     const completionsByDay = {};
@@ -100,6 +95,15 @@ export default function Analytics() {
 
   const error = revHook.error || tasksHook.error;
   const isEmpty = totalRevisions === 0 && totalTasks === 0;
+
+  // Loading gate comes AFTER every hook call (see note above).
+  if (revHook.loading || tasksHook.loading) {
+    return (
+      <div className="flex h-64 items-center justify-center">
+        <Spinner className="h-8 w-8" />
+      </div>
+    );
+  }
 
   const tooltipStyle = {
     backgroundColor: 'var(--color-slate-900, #0f172a)',

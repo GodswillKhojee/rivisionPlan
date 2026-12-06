@@ -128,3 +128,51 @@ export function ErrorBanner({ message }) {
     </div>
   );
 }
+
+/**
+ * Todo-style checkbox. The whole row is the click target (label + input),
+ * with strikethrough text when checked — like a classic todo list.
+ * Controlled component: parent owns the checked state and handles persistence.
+ */
+export function TodoCheckbox({ checked, onChange, label, sublabel, accent = 'indigo' }) {
+  const accents = {
+    indigo: 'bg-indigo-600 dark:bg-indigo-500',
+    emerald: 'bg-emerald-600 dark:bg-emerald-500',
+  };
+  return (
+    <label className="flex items-start gap-3 cursor-pointer select-none group py-1">
+      <span className="relative flex items-center mt-0.5 shrink-0">
+        <input
+          type="checkbox"
+          checked={checked}
+          onChange={onChange}
+          className="peer h-5 w-5 appearance-none rounded-md border-2 border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-950 checked:bg-transparent transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+        />
+        <svg
+          viewBox="0 0 20 20"
+          fill="none"
+          className={`pointer-events-none absolute left-0.5 top-0.5 h-4 w-4 text-white ${checked ? '' : 'opacity-0'} ${accents[accent] ?? accents.indigo}`}
+          aria-hidden="true"
+        >
+          <path d="M4 10.5L8 14.5L16 5.5" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </span>
+      <span className="min-w-0">
+        <span
+          className={`block text-sm font-medium transition-colors ${
+            checked
+              ? 'text-slate-400 dark:text-slate-500 line-through decoration-2'
+              : 'text-slate-900 dark:text-slate-100 group-hover:text-indigo-600 dark:group-hover:text-indigo-400'
+          }`}
+        >
+          {label}
+        </span>
+        {sublabel && (
+          <span className={`block text-xs mt-0.5 ${checked ? 'text-slate-300 dark:text-slate-600' : 'text-slate-500 dark:text-slate-400'}`}>
+            {sublabel}
+          </span>
+        )}
+      </span>
+    </label>
+  );
+}

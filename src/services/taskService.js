@@ -5,6 +5,7 @@
  */
 import { supabase } from './supabase';
 import { generateRevisionDates } from '../utils/revisionScheduler';
+import { localDateStr } from '../utils/dateUtils';
 
 const DIFFICULTIES = ['Easy', 'Medium', 'Hard'];
 
@@ -149,4 +150,33 @@ export async function deleteTask(taskId) {
   const { error } = await supabase.from('learning_tasks').delete().eq('id', taskId);
   if (error) throw error;
   return true;
+}
+
+/**
+ * Mark the learning session (day 0) as done for today.
+ * This is the checkbox item in "Today's revisions" for a newly added task —
+ * distinct from the four D+1/2/7/21 revisions.
+ * Returns the updated task row.
+ */
+export async function markTaskStudied(taskId, dateStr = localDateStr()) {
+  const { data, error } = await supabase
+    .from('learning_tasks')
+    .update({ studied_at: dateStr })
+    .eq('id', taskId)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+/** Undo the "studied today" checkbox — clears studied_at. */
+export async function markTaskUnstudied(taskId) {
+  const { data, error } = await supabase
+    .from('learning_tasks')
+    .update({ studied_at: null })
+    .eq('id', taskId)
+    .select()
+    .single();
+  if (error) throw error;
+  return data;
 }

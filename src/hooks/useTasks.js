@@ -44,5 +44,14 @@ export function useTasks() {
     setTasks((prev) => prev.filter((t) => t.id !== taskId));
   }, []);
 
-  return { tasks, loading, error, refresh, createTask, updateTask, deleteTask };
+  /** Check/uncheck the "learned today" box. Pass dateStr to set, null to clear. */
+  const setStudied = useCallback(async (taskId, dateStr) => {
+    const updated = dateStr
+      ? await taskService.markTaskStudied(taskId, dateStr)
+      : await taskService.markTaskUnstudied(taskId);
+    setTasks((prev) => prev.map((t) => (t.id === taskId ? updated : t)));
+    return updated;
+  }, []);
+
+  return { tasks, loading, error, refresh, createTask, updateTask, deleteTask, setStudied };
 }

@@ -419,15 +419,13 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authentic
 ## Changelog (Recent Updates)
 
 ### 2026-12-07
-- **Completed tasks remain visible** in Today's list after being checked off
-- **Fixed revision grouping** in `useRevisions.js`: completed revisions with `due_date === todayStr` now correctly appear in Today instead of being hidden
-- **Rewrote RevisionCard.jsx** to display completed revisions with:
-  - Green Completed badge
-  - Strikethrough styling on title
-  - Muted text color
-  - Undo button for reverting completion
-  - No duplicate notes rendering
-- **Fixed overdue revisions** in today's grouping logic to prevent duplication between Today and Overdue sections
+- **Fixed duplicate Overdue display**: Removed redundant "Overdue Tasks" (task-centric) section from Dashboard, keeping only the revision-centric "Overdue" section that displays individual overdue revisions
+- **Revised RevisionCard display states**: Now clearly distinguishes between:
+  - *Completed*: Green styling, strikethrough text, Completed badge, Undo button
+  - *Pending (Today/Overdue)*: Checkbox with color-coded background (blue today, red overdue)
+  - *Scheduled (Future)*: Read-only "Scheduled" chip, not yet actionable
+- **Exported common icons** from `ui.jsx` (`AlertCircle`, `Inbox`) to avoid duplicate imports
+- **Removed unused code**: Cleaned up `LearnTodayRow` warning props, `overdueTasks` memo, `studyBusy` state, and `handleCompleteOverdue` function from Dashboard
 
 ---
 

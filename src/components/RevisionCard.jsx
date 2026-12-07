@@ -1,14 +1,14 @@
 /**
  * RevisionCard — one revision session as a todo row.
  *
- * RULE: a revision is only actionable when its date has arrived.
- *  - due today or overdue → checkbox (todo style: check = done + strikethrough)
- *  - due in the future    → read-only "Scheduled" chip, no checkbox.
- *    (Prevents manually completing revisions before their date arrives.)
- * Completed revisions show an undo affordance.
+ * STATE DISPLAY:
+ *  - Pending, due today → TodoCheckbox (checkable, strikethrough on complete)
+ *  - Pending, overdue   → TodoCheckbox (red background, checkable)
+ *  - Pending, future    → Scheduled chip (read-only, not yet actionable)
+ *  - Completed          → Completed badge + strikethrough (green tint, Undo available)
  */
 import { useState } from 'react';
-import { RotateCcw, StickyNote, CalendarClock, Eye } from 'lucide-react';
+import { StickyNote, CalendarClock, Check, Eye, RotateCcw } from 'lucide-react';
 import { TodoCheckbox } from './ui';
 import { formatShort, localDateStr } from '../utils/dateUtils';
 
@@ -16,11 +16,11 @@ export default function RevisionCard({ revision, onComplete, onUncomplete, onVie
   const task = revision.learning_tasks ?? {};
   const { displayStatus, revision_number, due_date } = revision;
   const todayStr = localDateStr();
-  const isFuture = due_date > todayStr; // read-only until its date arrives
+  const isFuture = due_date > todayStr;
   const [busy, setBusy] = useState(false);
 
   const checked = displayStatus === 'completed';
-  const actionable = !isFuture && !checked; // overdue + due-today (pending) are actionable; completed revisions are read-only
+  const actionable = !isFuture && !checked;
 
   const handleToggle = async () => {
     if (busy) return;
@@ -45,15 +45,53 @@ export default function RevisionCard({ revision, onComplete, onUncomplete, onVie
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
-          {actionable ? (
+          {checked ? (
+            /* Completed revision — show checked state with strikethrough */
+            <div className="flex items-start gap-3">
+              <span className="flex items-center justify-center h-5 w-5 rounded-full bg-emerald-600 text-white mt-0.5 shrink-0">
+                <Check size={12} className="pointer-events-none" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className={`text-sm font-medium transition-colors ${
+                  checked
+                    ? 'text-slate-400 dark:text-slate-500 line-through decoration-2 decoration-emerald-500 dark:decoration-emerald-400'
+                    : 'text-slate-900 dark:text-slate-100'
+                }`}>
+                  {task.title ?? 'Unknown task'}
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                  <span className={`rounded-full px-1.5 py-0.5 font-medium ${
+                    checked
+                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  }`}>
+                    {checked ? 'Completed' : `Rev ${revision_number} of 4`}
+                  </span>
+                  <span className="text-slate-500 dark:text-slate-400">{task.category}</span>·
+                  <span className="text-slate-500 dark:text-slate-400">{formatShort(due_date)}</span>
+                </div>
+                {task.notes && (
+                  <p className="mt-1.5 flex items-start gap-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
+                    <StickyNote size={13} className="mt-0.5 shrink-0" />
+                    {task.notes}
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : actionable ? (
+            /* Pending and actionable: overdue or due today - show checkbox */
             <TodoCheckbox
               checked={checked}
               onChange={handleToggle}
               label={task.title ?? 'Unknown task'}
               sublabel={
                 <>
-                  <span className="rounded-full bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 font-medium mr-1.5">
-                    Rev {revision_number} of 4
+                  <span className={`rounded-full px-1.5 py-0.5 font-medium mr-1.5 ${
+                    displayStatus === 'overdue'
+                      ? 'bg-red-100 text-red-700 dark:bg-red-500/20 dark:text-red-600'
+                      : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                  }`}>
+                    {displayStatus === 'overdue' ? 'Overdue' : `Rev ${revision_number} of 4`}
                   </span>
                   <span className="mr-1.5">{task.category}</span>·
                   <span className="ml-1.5">{formatShort(due_date)}</span>
@@ -76,13 +114,13 @@ export default function RevisionCard({ revision, onComplete, onUncomplete, onVie
                 <span>·</span>
                 <span>Due {formatShort(due_date)}</span>
               </div>
+              {task.notes && (
+                <p className="mt-1.5 flex items-start gap-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
+                  <StickyNote size={13} className="mt-0.5 shrink-0" />
+                  {task.notes}
+                </p>
+              )}
             </div>
-          )}
-          {task.notes && (
-            <p className="mt-1.5 flex items-start gap-1 text-xs text-slate-500 dark:text-slate-400 line-clamp-1">
-              <StickyNote size={13} className="mt-0.5 shrink-0" />
-              {task.notes}
-            </p>
           )}
         </div>
 
@@ -95,6 +133,7 @@ export default function RevisionCard({ revision, onComplete, onUncomplete, onVie
           >
             <Eye size={15} />
           </button>
+          {/* Undo button available for all completed revisions */}
           {checked && (
             <button
               onClick={() => onUncomplete?.(revision.id)}

@@ -8,7 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   BookOpen, CalendarClock, AlarmClock, CheckCircle2,
-  Percent, Flame, Plus, Inbox, AlertCircle,
+  Percent, Flame, Plus, Inbox,
 } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { useTasks } from '../hooks/useTasks';
@@ -105,51 +105,12 @@ function LearnTodayRow({ task, onToggle, showWarning = false }) {
   );
 }
 
-/** Overdue task row - tasks studied on a past day without completing revision */
-function OverdueTaskRow({ task, revision, onToggle, busy }) {
-  const studiedDate = task.studied_at;
-  const dueDate = revision?.due_date;
-  const isOverdueRevision = revision?.status === 'pending' && revision?.displayStatus === 'overdue';
-
-  return (
-    <div className="rounded-xl border border-amber-200 bg-amber-50/60 dark:border-amber-500/20 dark:bg-amber-500/5 p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex-1">
-          <h3 className="text-sm font-medium text-amber-900 dark:text-amber-100">{task.title}</h3>
-          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-amber-700 dark:text-amber-300">
-            <span className="rounded-full bg-amber-100 dark:bg-amber-500/20 text-amber-700 dark:text-amber-300 px-2 py-0.5 font-medium">
-              {isOverdueRevision ? 'Overdue' : 'Pending'}
-            </span>
-            {isOverdueRevision ? (
-              <span>Revision overdue since {dueDate}</span>
-            ) : (
-              <span>Studied: {studiedDate}</span>
-            )}
-          </div>
-        </div>
-        <div className="flex items-center gap-2">
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => onToggle?.(task)}
-            disabled={busy}
-            className="text-amber-700 hover:bg-amber-200 dark:text-amber-300 dark:hover:bg-amber-500/20"
-          >
-            Complete
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
-}
-
 export default function Dashboard() {
   const { user } = useAuth();
   const tasksHook = useTasks();
   const revHook = useRevisions();
   const [showAdd, setShowAdd] = useState(false);
   const [selected, setSelected] = useState(null);
-  const [studyBusy, setStudyBusy] = useState(null); // task id being toggled
 
   const todayStr = localDateStr();
 
@@ -183,17 +144,6 @@ export default function Dashboard() {
     [tasksHook.tasks, todayStr]
   );
 
-  // Tasks that were "studied" on a past day (not today)
-  // These are tasks the user started yesterday/last week but never followed up on
-  // They should show in Overdue section with warning
-  const overdueTasks = useMemo(() => {
-    return tasksHook.tasks.filter((t) => {
-      // Must be studied on a past date (not today and not null)
-      if (!t.studied_at || t.studied_at >= todayStr) return false;
-      return true;
-    });
-  }, [tasksHook.tasks, todayStr]);
-
   // Daily completion % = (revisions completed today + learned-today boxes checked)
   // / (revisions due today/overdue + unchecked learn-today + checked today).
   const dailyPercent = useMemo(() => {
@@ -226,33 +176,12 @@ export default function Dashboard() {
   const error = tasksHook.error || revHook.error;
 
   const handleToggleStudied = async (task) => {
-    setStudyBusy(task.id);
     try {
       const isStudiedToday = task.studied_at === todayStr;
       await tasksHook.setStudied(task.id, isStudiedToday ? null : todayStr);
     } catch (err) {
       // Error surfaces via tasksHook.error; row state rolls back on refetch.
       console.error('Failed to update studied status:', err);
-    } finally {
-      setStudyBusy(null);
-    }
-  };
-
-  // Complete D+1 revision for an overdue task
-  const handleCompleteOverdue = async (taskId) => {
-    setStudyBusy(taskId);
-    try {
-      // Find the D+1 revision and complete it
-      const d1Rev = revHook.revisions.find(
-        r => r.task_id === taskId && r.revision_number === 1
-      );
-      if (d1Rev && d1Rev.status === 'pending') {
-        await revHook.completeRevision(d1Rev.id);
-      }
-    } catch (err) {
-      console.error('Failed to complete overdue revision:', err);
-    } finally {
-      setStudyBusy(null);
     }
   };
 
@@ -323,42 +252,16 @@ export default function Dashboard() {
                 onViewTask={setSelected}
               />
             ))}
-            {learnedTodayDone.map((t) => {
-              // Check if this task has an overdue D+1 revision
-              const d1Rev = revHook.revisions.find(r => r.task_id === t.id && r.revision_number === 1);
-              const isOverdueTask = d1Rev && d1Rev.status === 'pending' && d1Rev.displayStatus === 'overdue';
-              return (
-                <LearnTodayRow
-                  key={t.id}
-                  task={t}
-                  onToggle={() => handleToggleStudied(t)}
-                  showWarning={isOverdueTask}
-                />
-              );
-            })}
+            {learnedTodayDone.map((t) => (
+              <LearnTodayRow
+                key={t.id}
+                task={t}
+                onToggle={() => handleToggleStudied(t)}
+              />
+            ))}
           </div>
         )}
       </Section>
-
-      {/* Overdue tasks: studied on a past day without completing D+1 revision */}
-      {overdueTasks.length > 0 && (
-        <Section title="Overdue Tasks" count={overdueTasks.length} accent="bg-amber-500" viewAllTo="/revisions">
-          <div className="space-y-3">
-            {overdueTasks.map((t) => {
-              const d1Rev = revHook.revisions.find(r => r.task_id === t.id && r.revision_number === 1);
-              return (
-                <OverdueTaskRow
-                  key={t.id}
-                  task={t}
-                  revision={d1Rev}
-                  onToggle={handleCompleteOverdue}
-                  busy={studyBusy === t.id}
-                />
-              );
-            })}
-          </div>
-        </Section>
-      )}
 
       {revHook.overdue.length > 0 && (
         <Section title="Overdue" count={revHook.overdue.length} accent="bg-red-500" viewAllTo="/revisions">

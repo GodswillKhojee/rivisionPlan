@@ -3,7 +3,9 @@
  * dependencies minimal and styling consistent app-wide.
  */
 import { useEffect } from 'react';
-import { X } from 'lucide-react';
+import { X, AlertCircle, Inbox } from 'lucide-react';
+
+export { AlertCircle, Inbox };
 
 /** Button with variants. */
 export function Button({ variant = 'primary', size = 'md', className = '', ...props }) {

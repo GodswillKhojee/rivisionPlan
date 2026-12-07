@@ -419,9 +419,15 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authentic
 ## Changelog (Recent Updates)
 
 ### 2026-12-07
-- **Completed tasks remain visible** in Today's section until the day changes
-- **Fixed revision grouping** in `useRevisions.js`: completed revisions with `due_date === todayStr` now appear in Today instead of disappearing
-- **Fixed RevisionCard**: completed revisions are now read-only (no Undo shown when not applicable)
+- **Completed tasks remain visible** in Today's list after being checked off
+- **Fixed revision grouping** in `useRevisions.js`: completed revisions with `due_date === todayStr` now correctly appear in Today instead of being hidden
+- **Rewrote RevisionCard.jsx** to display completed revisions with:
+  - Green Completed badge
+  - Strikethrough styling on title
+  - Muted text color
+  - Undo button for reverting completion
+  - No duplicate notes rendering
+- **Fixed overdue revisions** in today's grouping logic to prevent duplication between Today and Overdue sections
 
 ---
 

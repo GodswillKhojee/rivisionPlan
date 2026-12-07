@@ -416,6 +416,15 @@ ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon, authentic
 
 ---
 
+## Changelog (Recent Updates)
+
+### 2026-12-07
+- **Completed tasks remain visible** in Today's section until the day changes
+- **Fixed revision grouping** in `useRevisions.js`: completed revisions with `due_date === todayStr` now appear in Today instead of disappearing
+- **Fixed RevisionCard**: completed revisions are now read-only (no Undo shown when not applicable)
+
+---
+
 ## License
 
 This project was built as an open, extensible spaced-repetition framework. Feel free to use, modify, and expand it for your own learning workflows!

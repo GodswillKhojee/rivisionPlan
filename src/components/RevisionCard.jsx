@@ -20,7 +20,7 @@ export default function RevisionCard({ revision, onComplete, onUncomplete, onVie
   const [busy, setBusy] = useState(false);
 
   const checked = displayStatus === 'completed';
-  const actionable = !isFuture; // overdue + due-today are actionable
+  const actionable = !isFuture && !checked; // overdue + due-today (pending) are actionable; completed revisions are read-only
 
   const handleToggle = async () => {
     if (busy) return;

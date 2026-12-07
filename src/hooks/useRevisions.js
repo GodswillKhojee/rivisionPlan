@@ -68,8 +68,14 @@ export function useRevisions() {
   const { today, overdue, upcoming, completed } = useMemo(() => {
     const t = { today: [], overdue: [], upcoming: [], completed: [] };
     for (const r of revisions) {
-      if (r.displayStatus === 'completed') t.completed.push(r);
+      // Completed revisions whose due_date is today stay in "today" list
+      // (they were due today and are marked complete, but still visible)
+      if (r.displayStatus === 'completed' && r.due_date === todayStr) t.today.push(r);
+      // Completed revisions with past/future due dates go to completed
+      else if (r.displayStatus === 'completed') t.completed.push(r);
+      // Overdue pending revisions
       else if (r.displayStatus === 'overdue') t.overdue.push(r);
+      // Due today pending revisions
       else if (r.due_date === todayStr) t.today.push(r);
       else t.upcoming.push(r);
     }
